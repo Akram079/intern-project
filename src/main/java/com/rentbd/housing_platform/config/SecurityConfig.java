@@ -39,16 +39,18 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
-                        // Auth - fully public
                         .requestMatchers("/api/auth/register").permitAll()
                         .requestMatchers("/api/auth/login").permitAll()
-                        // Listings - public read
                         .requestMatchers(HttpMethod.GET, "/api/listings").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/listings/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/listings/search").permitAll()
-                        // Admin
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        // Everything else requires authentication
+                        .requestMatchers("/api/users/profile").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/payments/booking/**").authenticated()
+                        .requestMatchers("/api/payments/landlord").hasRole("LANDLORD")
+                        .requestMatchers("/api/payments/**").hasRole("TENANT")
+                        .requestMatchers("/api/bookings/check/**").hasRole("TENANT")
+                        .requestMatchers("/api/bookings/listing/**").hasRole("TENANT")
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session ->

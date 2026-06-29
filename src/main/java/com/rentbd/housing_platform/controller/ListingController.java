@@ -1,6 +1,7 @@
 package com.rentbd.housing_platform.controller;
 
 import com.rentbd.housing_platform.dto.request.CreateListingRequest;
+import com.rentbd.housing_platform.dto.request.UpdateListingRequest;
 import com.rentbd.housing_platform.dto.response.ListingResponse;
 import com.rentbd.housing_platform.entity.User;
 import com.rentbd.housing_platform.service.ListingService;
@@ -78,5 +79,16 @@ public class ListingController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ListingResponse> toggleAvailability(@PathVariable Long id) {
         return ResponseEntity.ok(listingService.toggleAvailability(id));
+    }
+
+    // Add this endpoint to ListingController
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('LANDLORD')")
+    public ResponseEntity<ListingResponse> update(
+            @PathVariable Long id,
+            @RequestBody UpdateListingRequest request,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(listingService.update(id, request, currentUser));
     }
 }

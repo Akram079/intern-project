@@ -5,5 +5,5 @@ import lombok.Data;
 
 @Data
 public class UpdateBookingStatusRequest {
-    private BookingStatus status;
+    private BookingStatus status; // APPROVED or REJECTED only from landlord
 }

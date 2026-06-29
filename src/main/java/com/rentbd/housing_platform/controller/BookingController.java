@@ -60,4 +60,43 @@ public class BookingController {
                 bookingService.updateStatus(id, request.getStatus(), currentUser)
         );
     }
+
+
+    // Add this to BookingController.java
+// Tenant cancels their booking
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('TENANT')")
+    public ResponseEntity<Void> cancelBooking(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        bookingService.cancelBooking(id, currentUser);
+        return ResponseEntity.noContent().build();
+    }
+
+    // Check if tenant has booking for listing
+    @GetMapping("/check/{listingId}")
+    @PreAuthorize("hasRole('TENANT')")
+    public ResponseEntity<Boolean> checkBooking(
+            @PathVariable Long listingId,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(bookingService.hasBooking(listingId, currentUser.getId()));
+    }
+
+    // Get booking for specific listing by tenant
+    @GetMapping("/listing/{listingId}")
+    @PreAuthorize("hasRole('TENANT')")
+    public ResponseEntity<BookingResponse> getBookingForListing(
+            @PathVariable Long listingId,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        BookingResponse booking = bookingService.getBookingByListingAndTenant(
+                listingId, currentUser.getId()
+        );
+        if (booking == null) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(booking);
+    }
+
+
 }

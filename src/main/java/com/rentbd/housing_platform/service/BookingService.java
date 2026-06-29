@@ -20,9 +20,9 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final ListingRepository listingRepository;
 
-    // 5% platform commission on each approved booking
     private static final double COMMISSION_RATE = 0.05;
 
+    // ─── Create booking request ──────────────────────────────────
     public BookingResponse create(CreateBookingRequest request, User tenant) {
         Listing listing = listingRepository.findById(request.getListingId())
                 .orElseThrow(() -> new RuntimeException("Listing not found"));
@@ -45,6 +45,7 @@ public class BookingService {
         return toResponse(bookingRepository.save(booking));
     }
 
+    // ─── Tenant: get my bookings ─────────────────────────────────
     public List<BookingResponse> getMyBookings(User tenant) {
         return bookingRepository.findByTenantId(tenant.getId())
                 .stream()
@@ -52,6 +53,7 @@ public class BookingService {
                 .toList();
     }
 
+    // ─── Landlord: get incoming requests ────────────────────────
     public List<BookingResponse> getLandlordBookings(User landlord) {
         return bookingRepository.findByLandlordId(landlord.getId())
                 .stream()
@@ -59,6 +61,7 @@ public class BookingService {
                 .toList();
     }
 
+    // ─── Landlord: approve or reject ────────────────────────────
     public BookingResponse updateStatus(Long bookingId, BookingStatus status, User landlord) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new RuntimeException("Booking not found"));
@@ -67,9 +70,11 @@ public class BookingService {
             throw new RuntimeException("Not authorized to update this booking");
         }
 
-        booking.setStatus(status);
-
         if (status == BookingStatus.APPROVED) {
+            // Landlord approval → set to PAYMENT_DUE
+            booking.setStatus(BookingStatus.PAYMENT_DUE);
+
+            // Mark listing unavailable
             Listing listing = booking.getListing();
             listing.setIsAvailable(false);
             listingRepository.save(listing);
@@ -84,11 +89,63 @@ public class BookingService {
                         b.setStatus(BookingStatus.REJECTED);
                         bookingRepository.save(b);
                     });
+
+        } else if (status == BookingStatus.REJECTED) {
+            booking.setStatus(BookingStatus.REJECTED);
+        } else {
+            throw new RuntimeException("Landlord can only APPROVE or REJECT bookings");
         }
 
         return toResponse(bookingRepository.save(booking));
     }
 
+    // ─── Tenant: cancel booking ──────────────────────────────────
+    public void cancelBooking(Long bookingId, User tenant) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new RuntimeException("Booking not found"));
+
+        if (!booking.getTenant().getId().equals(tenant.getId())) {
+            throw new RuntimeException("Not authorized to cancel this booking");
+        }
+
+        if (booking.getStatus() == BookingStatus.FULLY_PAID) {
+            throw new RuntimeException("Cannot cancel a fully paid booking. Request a refund instead.");
+        }
+
+        // Restore listing if it was taken
+        if (booking.getStatus() == BookingStatus.PAYMENT_DUE
+                || booking.getStatus() == BookingStatus.PARTIALLY_PAID
+                || booking.getStatus() == BookingStatus.APPROVED) {
+            Listing listing = booking.getListing();
+            listing.setIsAvailable(true);
+            listingRepository.save(listing);
+        }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+        bookingRepository.save(booking);
+    }
+
+    // ─── Check if tenant has booking for listing ─────────────────
+    public boolean hasBooking(Long listingId, Long tenantId) {
+        return bookingRepository.existsByListingIdAndTenantId(listingId, tenantId);
+    }
+
+    // ─── Get booking by listing and tenant ───────────────────────
+    public BookingResponse getBookingByListingAndTenant(Long listingId, Long tenantId) {
+        return bookingRepository.findByListingIdAndTenantId(listingId, tenantId)
+                .map(this::toResponse)
+                .orElse(null);
+    }
+
+    // ─── Admin: get all bookings ─────────────────────────────────
+    public List<BookingResponse> getAllBookings() {
+        return bookingRepository.findAll()
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    // ─── Mapper ──────────────────────────────────────────────────
     public BookingResponse toResponse(Booking booking) {
         Listing listing = booking.getListing();
         User tenant = booking.getTenant();
@@ -98,8 +155,7 @@ public class BookingService {
         double commission = 0.0;
         double landlordEarning = 0.0;
 
-        // Only calculate commission for approved bookings
-        if (booking.getStatus() == BookingStatus.APPROVED) {
+        if (booking.getStatus() == BookingStatus.FULLY_PAID) {
             commission = Math.round(rent * COMMISSION_RATE * 100.0) / 100.0;
             landlordEarning = Math.round((rent - commission) * 100.0) / 100.0;
         }
